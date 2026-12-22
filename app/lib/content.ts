@@ -229,6 +229,8 @@ export const pricingItems = [
   { id: "court", title: "Ведение судебного дела", text: "Стратегия, документы и участие в заседаниях", price: "по смете" },
 ];
 
+export const questionsLink = { href: "/praktika#voprosy", label: "Вопросы и ответы" };
+
 export const nav = [
   { href: "/#services", label: "Услуги" },
   { href: "/ob-avtore", label: "Обо мне" },

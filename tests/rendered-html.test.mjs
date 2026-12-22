@@ -192,8 +192,26 @@ test("requires configured PostgreSQL for administration", async () => {
   assert.equal(health.storage, "unconfigured");
 });
 
+test("public Q&A is editorial only and ordinary forms have no publication checkbox", async () => {
+  const home = await (await render("/")).text();
+  const practice = await (await render("/praktika")).text();
+  assert.match(home, /Задать вопрос/);
+  assert.equal(home.match(/href="\/praktika#voprosy"/g)?.length, 2);
+  assert.match(home, /Посмотреть вопросы и ответы/);
+  assert.equal(practice.match(/href="\/praktika#voprosy"/g)?.length, 1);
+  assert.match(practice, /class="questions-link" href="#voprosy"/);
+  for (const html of [home, practice]) {
+    assert.match(html, /<span>Посмотреть вопросы и ответы<\/span><span aria-hidden="true">→<\/span>/);
+    assert.doesNotMatch(html.match(/<nav id="site-navigation"[^]*?<\/nav>/)?.[0] ?? "", /#voprosy/);
+  }
+  assert.match(home, /href="\/cookies"/);
+  assert.match(practice, /id="voprosy"/);
+  assert.match(practice, /типовые примеры/);
+  assert.doesNotMatch(home + practice, /name="publication"/);
+});
+
 test("does not render the removed pre-launch note", async () => {
-  for (const path of ["/politika", "/soglasie"]) {
+  for (const path of ["/politika", "/soglasie", "/cookies"]) {
     const response = await render(path);
     const html = await response.text();
 

@@ -64,7 +64,7 @@ export function formatLeadEmailText(lead: LeadEmailDetails) {
     "Новая заявка №" + lead.public_number,
     "Дата: " + createdLabel,
     "Услуга: " + lead.service,
-    "Тип формы: " + (lead.source === "booking" ? "Запись на консультацию" : "Форма сайта"),
+    "Тип формы: " + (lead.source === "question" ? "Вопрос для разбора" : lead.source === "booking" ? "Запись на консультацию" : "Форма сайта"),
     "Точка входа: " + (lead.landing_page || "не определена"),
     "Referrer: " + (lead.referrer || "не определён"),
     "UTM: " + utm,

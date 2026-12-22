@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { checkPhone, ContactFields, Consent } from "./ContactFields";
+import { questionService, publicationVersion } from "../lib/lead-contact";
 import { contacts } from "../lib/content";
 import { getLeadAttribution } from "../lib/lead-attribution";
 import type { SiteConfig } from "../lib/site-config";
@@ -15,6 +17,7 @@ type LeadFormProps = {
 };
 
 export function LeadForm({ service = "Первичная консультация", compact, submitLabel = "Отправить заявку", contactDetails = contacts }: LeadFormProps) {
+  const isQuestion = service === questionService;
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
 
   const [suggest, setSuggest] = useState(false);
@@ -24,7 +27,7 @@ export function LeadForm({ service = "Первичная консультаци�
     if (status === "sending" || !checkPhone(event.currentTarget)) return;
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
-    if (!suggest && !String(form.get("alternative")).trim()) {
+    if (!isQuestion && !suggest && !String(form.get("alternative")).trim()) {
       setSuggest(true);
       return;
     }
@@ -48,8 +51,8 @@ export function LeadForm({ service = "Первичная консультаци�
   if (status === "sent") {
     return (
       <div className={`lead-success ${compact ? "lead-success--compact" : ""}`} role="status" aria-live="polite">
-        <strong>Заявка отправлена</strong>
-        <p>Я свяжусь с вами в ближайшее рабочее время.</p>
+        <strong>{isQuestion ? "Вопрос отправлен" : "Заявка отправлена"}</strong>
+        {isQuestion ? <p>Спасибо! После отбора и обезличивания ответы появятся в разделе <Link href="/praktika#voprosy" target="_blank" rel="noopener">«Вопросы и ответы»</Link>.</p> : <p>Я свяжусь с вами в ближайшее рабочее время.</p>}
       </div>
     );
   }
@@ -64,16 +67,24 @@ export function LeadForm({ service = "Первичная консультаци�
       <ContactFields />
       {!compact && (
         <label>
-          <span>Коротко о ситуации</span>
+          <span>{isQuestion ? "Ваш вопрос и обстоятельства *" : "Коротко о ситуации"}</span>
           <textarea
             name="message"
             rows={4}
             required
-            placeholder="Что произошло и какой результат вам нужен?"
+            maxLength={2000}
+            onChange={event => event.currentTarget.setCustomValidity(isQuestion && !event.target.value.trim() ? "Напишите вопрос." : "")}
+            placeholder={isQuestion ? "Что произошло и что вы хотите узнать? Без имён, адресов, номеров дел и других личных данных." : "Что произошло и какой результат вам нужен?"}
           />
         </label>
       )}
-      <Consent />
+      <Consent question={isQuestion} />
+      {isQuestion && (
+        <label className="consent">
+          <input type="checkbox" name="publication" value={publicationVersion} required />
+          <span>Разрешаю подготовить и опубликовать на legservice.ru <a href="/politika#publication" target="_blank" rel="noopener">обезличенный разбор моей ситуации</a>.&nbsp;*</span>
+        </label>
+      )}
       {suggest && <p role="status" className="contact-tip">Рекомендуем добавить email или мессенджер на случай, если не получится дозвониться. Можно выбрать SMS или нажать «{submitLabel}» ещё раз без дополнительного контакта.</p>}
       <button className="button button--primary" type="submit" disabled={status === "sending"}>
         {status === "sending" ? "Отправляем…" : submitLabel}
@@ -86,7 +97,7 @@ export function LeadForm({ service = "Первичная консультаци�
             <a href={`tel:${contactDetails.phone}`}>{contactDetails.phoneDisplay}</a>.
           </>
         )}
-        {status === "idle" && "Ответ — в ближайшее рабочее время. Без навязчивых звонков."}
+        {status === "idle" && !isQuestion && "Ответ — в ближайшее рабочее время. Без навязчивых звонков."}
       </p>
     </form>
   );

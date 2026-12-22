@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { nav, services } from "../lib/content";
+import { questionService } from "../lib/lead-contact";
+import { nav, questionsLink, services } from "../lib/content";
 import { captureLeadAttribution } from "../lib/lead-attribution";
 import type { SiteConfig } from "../lib/site-config";
 import { BookingForm } from "./BookingForm";
@@ -150,6 +151,7 @@ export function SiteShell({ children, config }: { children: React.ReactNode; con
           <div>
             <Link className="brand brand--footer" href="/">Евгения Бычихина</Link>
             <p>Гражданско-правовая практика: {contacts.workFormat}.</p>
+            <Link className="questions-link" href={questionsLink.href}>{questionsLink.label}</Link>
           </div>
           <div>
             <b>Услуги</b>
@@ -170,6 +172,7 @@ export function SiteShell({ children, config }: { children: React.ReactNode; con
           <span>© {new Date().getFullYear()} Евгения Бычихина</span>
           <div>
             <Link href="/politika">Конфиденциальность</Link>
+            <Link href="/cookies">Политика cookie</Link>
             <button type="button" className="cookie-settings" onClick={() => window.dispatchEvent(new Event("cookie-settings"))}>Настройки cookie</button>
             <Link href="/soglasie">Согласие на обработку данных</Link>
           </div>
@@ -227,10 +230,18 @@ export function SiteShell({ children, config }: { children: React.ReactNode; con
             onMouseDown={(event) => event.stopPropagation()}
           >
             <button className="dialog-close" onClick={() => setDialogOpen(false)} aria-label="Закрыть">×</button>
-            <p className="eyebrow">Заявка на юридические услуги</p>
-            <h2 id="lead-title">Расскажите, что произошло</h2>
-            <p>Я уточню задачу, назову возможный формат работы и стоимость следующего шага.</p>
-            <LeadForm service={dialogService} submitLabel={dialogSubmitLabel} contactDetails={contacts} />
+            {dialogService === questionService ? (
+              <>
+                <p className="eyebrow">Вопросы и ответы</p>
+                <h2 id="lead-title">Задайте вопрос юристу</h2>
+                <p>Выбранные вопросы и ответы публикуются в разделе «Практика» после обезличивания. Для личного ответа без публикации выберите «Оставить заявку».</p>
+              </>
+            ) : <>
+              <p className="eyebrow">Заявка на юридические услуги</p>
+              <h2 id="lead-title">Расскажите, что произошло</h2>
+              <p>Я уточню задачу, назову возможный формат работы и стоимость следующего шага.</p>
+            </>}
+            <LeadForm key={dialogService} service={dialogService} submitLabel={dialogSubmitLabel} contactDetails={contacts} />
           </section>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { formatContact, phoneHint } from "../../lib/lead-contact";
+import { formatContact, phoneHint, questionService, publicationVersion, permissionMarker } from "../../lib/lead-contact";
 import { after } from "next/server";
 import { requestClientKey } from "../../lib/admin-auth";
 import { configuredDeliveryChannels } from "../../lib/notification-channels";
@@ -24,6 +24,7 @@ type Lead = {
   message?: string;
   service?: string;
   consent?: string;
+  publication?: string;
   website?: string;
   landingPage?: string;
   referrer?: string;
@@ -135,7 +136,12 @@ export async function POST(request: Request) {
   const contact = formatContact(body.contact, body.alternative, body.preference);
   if (!contact) return Response.json({ ok: false, error: phoneHint + ". Проверьте выбранный способ связи." }, { status: 422 });
   const service = clean(body.service || "Первичная консультация", 180);
-  const source = service === "Запись на консультацию" ? "booking" : "website";
+  const source = service === "Запись на консультацию" ? "booking" : service === questionService ? "question" : "website";
+  if (source === "question" && (body.publication !== publicationVersion ||
+      typeof body.message !== "string" || !body.message.trim() ||
+      body.message.length > 2000 || body.message.includes("\0"))) {
+    return Response.json({ ok: false, error: "Укажите вопрос и разрешите обезличенный разбор." }, { status: 422 });
+  }
   const bookingSlot = {
     date: clean(body.bookingDate, 10),
     time: clean(body.bookingTime, 5),
@@ -163,7 +169,9 @@ export async function POST(request: Request) {
   const message = source === "booking"
     ? `Дата: ${bookingSlot.date}; время: ${bookingSlot.time}; формат: ${bookingMethod}` +
       (question ? `\nВопрос к консультации: ${question}` : "")
-    : clean(body.message || "Не указано");
+    : source === "question"
+      ? permissionMarker + clean(body.message)
+      : clean(body.message || "Не указано");
   const attribution = {
     landing_page: cleanLandingPage(body.landingPage),
     referrer: cleanReferrer(body.referrer, new URL(request.url).origin),

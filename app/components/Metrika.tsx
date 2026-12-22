@@ -88,7 +88,7 @@ export function Metrika({ counterId }: { counterId?: string }) {
       {choice === "yes" && <Script id="yandex-metrika" strategy="afterInteractive">{initScript}</Script>}
       {(choice === "ask" || settings) && (
         <aside className="cookie-notice" aria-label="Использование cookie">
-          <p>Нажимая «Продолжить», вы разрешаете использовать cookie Яндекс Метрики для анализа посещений сайта. <Link href="/politika#cookies">Подробнее в политике конфиденциальности</Link></p>
+          <p>Нажимая «Продолжить», вы разрешаете использовать cookie Яндекс Метрики для анализа посещений сайта. <Link href="/cookies">Политика использования cookie</Link></p>
           <div>
             <button type="button" className="button button--primary" onClick={() => choose("yes")}>Продолжить</button>
             <button type="button" className="button button--outline" onClick={() => choose("no")}>Без аналитики</button>

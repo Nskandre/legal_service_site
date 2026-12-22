@@ -1,8 +1,8 @@
 import { LeadForm } from "./components/LeadForm";
 import Link from "next/link";
-import { OpenBookingButton, OpenLeadButton } from "./components/Actions";
+import { OpenBookingButton, OpenLeadButton, QuestionButton } from "./components/Actions";
 import { SiteShell } from "./components/SiteShell";
-import { services, siteUrl } from "./lib/content";
+import { questionsLink, services, siteUrl } from "./lib/content";
 import { configuredServices, getSiteConfig, type SiteConfig } from "./lib/site-config";
 
 export const dynamic = "force-dynamic";
@@ -79,8 +79,9 @@ export default async function Home() {
           <div className="hero-actions">
             <OpenLeadButton />
             <OpenBookingButton className="button--outline" />
-            <a className="button button--outline" href="#services">Услуги и стоимость</a>
+            <QuestionButton />
           </div>
+          <Link className="questions-link" href={questionsLink.href}><span>Посмотреть вопросы и ответы</span><span aria-hidden="true">→</span></Link>
         </div>
         <div className="hero-art">
           {/* A plain local image plus CSS background fallback is intentional for Android/Yandex compatibility. */}

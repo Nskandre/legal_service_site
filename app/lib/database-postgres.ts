@@ -1,3 +1,4 @@
+import type { Change, Entry, LiveAnswer, Revision } from "./answers";
 import postgres from "postgres";
 import {
   normalizeMarketingChannel,
@@ -173,8 +174,9 @@ export async function createBookingLead(input: CreateLeadInput, slot: BookingSlo
   });
 }
 
-export async function listLeads(options: { query?: string; status?: string; limit?: number } = {}) {
+export async function listLeads(options: { query?: string; status?: string; kind?: string; limit?: number } = {}) {
   const query = options.query?.trim() ?? "";
+  const kind = options.kind || "";
   const status = options.status?.trim() ?? "";
   const limit = Math.min(Math.max(options.limit ?? 100, 1), 250);
   const pattern = "%" + query + "%";
@@ -201,6 +203,8 @@ export async function listLeads(options: { query?: string; status?: string; limi
            OR l.utm_campaign ILIKE ${pattern} OR l.referrer ILIKE ${pattern}
            OR CAST(l.public_number AS text) = ${query})
       AND (${status} = '' OR l.status = ${status})
+      AND (${kind} = '' OR (${kind} = 'question' AND l.source = 'question')
+           OR (${kind} = 'lead' AND l.source <> 'question'))
     ORDER BY l.created_at DESC
     LIMIT ${limit}
   `;
@@ -492,4 +496,73 @@ export async function databaseHealth() {
   } catch {
     return false;
   }
+}
+
+export async function publishedAnswers() {
+  if (!databaseConfigured()) return [];
+  return sql()<LiveAnswer[]>`
+    SELECT id, live, published_at, reviewed_at FROM answers
+    WHERE state = 'published'
+    ORDER BY (live->>'position')::int, published_at DESC, id
+  `;
+}
+
+export async function listAnswers() {
+  return sql()<Entry[]>`
+    SELECT id, source_id, state, revision, draft, updated_at, published_at, reviewed_at,
+      (live IS NOT NULL AND live <> draft) AS changed
+    FROM answers ORDER BY (draft->>'position')::int, updated_at DESC
+  `;
+}
+
+export async function answerHistory(id: string) {
+  return sql()<Revision[]>`
+    SELECT revision, content, action, created_at FROM answer_history
+    WHERE answer_id = ${id} ORDER BY revision DESC
+  `;
+}
+
+export async function changeAnswer(change: Change, marker: string) {
+  const { id, revision, content, action, source } = change;
+  return sql().begin(async tx => {
+    const [old] = await tx<Pick<Entry, "source_id" | "revision">[]>`
+      SELECT source_id, revision FROM answers WHERE id = ${id} FOR UPDATE
+    `;
+    if (old ? old.revision !== revision || old.source_id !== source : revision !== 0 || action === "archive") {
+      return "conflict";
+    }
+    if (source && action !== "archive") {
+      const [lead] = await tx`
+        SELECT id FROM leads WHERE id = ${source} AND source = 'question'
+        AND anonymized_at IS NULL AND starts_with(message, ${marker}) FOR SHARE
+      `;
+      if (!lead) return "permission";
+    }
+    const value = JSON.stringify(content);
+    if (!old) {
+      const rows = await tx`
+        INSERT INTO answers (id, source_id, revision, state, draft)
+        VALUES (${id}, ${source}, 0, 'draft', ${value}::text::jsonb)
+        ON CONFLICT DO NOTHING RETURNING id
+      `;
+      if (!rows.length) return "conflict";
+    }
+    const publish = action === "publish";
+    const archive = action === "archive";
+    await tx`
+      UPDATE answers SET revision = revision + 1, updated_at = now(),
+        draft = CASE WHEN ${archive} THEN draft ELSE ${value}::text::jsonb END,
+        state = CASE WHEN ${archive} THEN 'archived' WHEN ${publish} THEN 'published'
+                     WHEN live IS NULL THEN 'draft' ELSE 'published' END,
+        live = CASE WHEN ${archive} THEN NULL WHEN ${publish} THEN ${value}::text::jsonb ELSE live END,
+        published_at = CASE WHEN ${publish} THEN coalesce(published_at, now()) ELSE published_at END,
+        reviewed_at = CASE WHEN ${publish} THEN now() ELSE reviewed_at END
+      WHERE id = ${id}
+    `;
+    await tx`
+      INSERT INTO answer_history (answer_id, revision, action, content)
+      SELECT id, revision, ${action}, draft FROM answers WHERE id = ${id}
+    `;
+    return "ok";
+  });
 }

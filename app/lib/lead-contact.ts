@@ -1,4 +1,8 @@
 export const phoneHint = "Введите телефон в формате +7 (999) 123-45-67 или 8 999 123-45-67";
+export const questionService = "Вопрос для разбора";
+export const publicationVersion = "qa-v1";
+export const permissionMarker = `[Разрешён обезличенный разбор на legservice.ru, ${publicationVersion}]\n`;
+
 export const preferences = {
   any: "Не важно",
   call: "По телефону",

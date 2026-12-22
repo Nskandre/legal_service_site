@@ -27,6 +27,7 @@ export async function GET(request: Request) {
   if (retentionDays > 0) await anonymizeExpiredLeads(retentionDays);
   const url = new URL(request.url);
   const leads = await listLeads({
+    kind: url.searchParams.get("kind") || "",
     query: url.searchParams.get("q") || "",
     status: url.searchParams.get("status") || "",
   });

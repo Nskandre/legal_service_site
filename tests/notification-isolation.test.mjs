@@ -138,7 +138,7 @@ test('a real local POST schedules delivery only for its newly saved lead', async
   await callbacks[0](); assert.deepEqual(flushed, [id]);
 });
 
-test('both forms reject malformed contacts before storage and preserve valid preferences', async () => {
+test('all forms reject malformed contacts before storage and preserve valid preferences', async () => {
   const saved = [];
   const save = async input => {
     saved.push(input);
@@ -184,6 +184,19 @@ test('both forms reject malformed contacts before storage and preserve valid pre
     assert.match(saved.at(-1).contact, /test@example.invalid · Предпочтительно: Email/);
     assert.doesNotMatch(saved.at(-1).message, /публикаци/i);
     assert.equal(saved.at(-1).utm_source, 'example.invalid');
+    if (service === 'Заявка') {
+      assert.equal(saved.at(-1).message, 'Тест');
+      const qa = { service: 'Вопрос для разбора', publication: 'qa-v1', message: 'Что подготовить?' };
+      const count = saved.length;
+      for (const fields of [{ consent: 'no' }, { publication: undefined }, { publication: 'yes' },
+        { message: ' ' }, { message: 'x'.repeat(2001) }, { message: null }, { message: 'x\0' }, { contact: '' }]) {
+        assert.equal((await send({ ...qa, ...fields })).status, 422);
+      }
+      assert.equal(saved.length, count);
+      assert.equal((await send(qa)).status, 200);
+      assert.equal(saved.at(-1).source, 'question');
+      assert.match(saved.at(-1).message, /qa-v1\]\nЧто подготовить\?$/);
+    }
     if (service === 'Запись на консультацию') {
       assert.match(saved.at(-1).message, /Вопрос к консультации: Тест$/);
       const count = saved.length;
@@ -198,8 +211,40 @@ test('both forms reject malformed contacts before storage and preserve valid pre
       assert.match(saved.at(-1).message, /Предложение клиента — Видеозвонок в MAX\nВопрос к консультации: Обсудить договор$/);
       assert.equal((await send({ bookingMethod: 'Онлайн', bookingProposal: 'Не передавать' })).status, 200);
       assert.doesNotMatch(saved.at(-1).message, /Не передавать|Вопрос к консультации/);
-    } else {
-      assert.equal(saved.at(-1).message, 'Тест');
     }
   }
+});
+
+test('answer editor permits only reviewed publications and keeps source fields private', async () => {
+  const answers = await loadModule('lib/answers.ts', {});
+  const changes = [];
+  let authorized = false;
+  const route = await loadModule('api/admin/answers/route.ts', {
+    '../../../lib/admin-auth': { isAdmin: () => authorized, sameOrigin: req => req.headers.get('origin') === 'https://example.invalid' },
+    '../../../lib/content': { services: [{ slug: 'nasledstvo' }] },
+    '../../../lib/lead-contact': await loadModule('lib/lead-contact.ts', {}),
+    '../../../lib/answers': answers,
+    '@runtime/database': { databaseConfigured: () => true, changeAnswer: input => { changes.push(input); return 'ok'; } },
+  }, { Request, Response, URL, crypto });
+  const url = 'https://example.invalid/api/admin/answers';
+  const content = { ...answers.emptyAnswer, title: 'Вопрос', category: 'Пример', answer: 'Ответ', contact: 'test@example.invalid' };
+  const submit = (values, origin = 'https://example.invalid') => route.POST(new Request(url, {
+    method: 'POST', headers: { origin }, body: JSON.stringify({ action: 'publish', reviewed: true, source: null,
+      revision: 0, id: null, content, ...values }),
+  }));
+  assert.equal((await route.GET(new Request(url))).status, 401);
+  assert.equal((await submit({})).status, 401);
+  authorized = true;
+  assert.equal((await submit({}, 'https://other.invalid')).status, 403);
+  for (const invalid of [{ reviewed: false }, { source: 'bad' }, { revision: 1 }, { action: 'erase' }]) {
+    assert.equal((await submit(invalid)).status, 422);
+  }
+  for (const invalid of [{ title: ' ' }, { answer: '' }, { category: '' }, { answer: 'test@example.invalid' },
+    { question: '+7 (999) 000-00-00' }, { tips: 'a'.repeat(3001) }, { service: 'bad' }, { position: -1 }]) {
+    assert.equal((await submit({ content: { ...content, ...invalid } })).status, 422);
+  }
+  assert.equal(changes.length, 0);
+  assert.equal((await submit({})).status, 200);
+  assert.equal(changes[0].content.contact, undefined);
+  assert.equal((await submit({ action: 'draft', reviewed: false, content: { ...content, answer: '' } })).status, 200);
 });

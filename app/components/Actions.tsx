@@ -1,5 +1,11 @@
 "use client";
 
+import { questionService } from "../lib/lead-contact";
+
+export function QuestionButton() {
+  return <OpenLeadButton label="Задать вопрос" className="button--outline" service={questionService} submitLabel="Отправить вопрос" />;
+}
+
 export function OpenLeadButton({
   label = "Оставить заявку",
   className = "",

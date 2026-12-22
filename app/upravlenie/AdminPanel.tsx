@@ -1,6 +1,8 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { AnswerEditor, type EditorHandle } from "./AnswerEditor";
+import { permissionMarker } from "../lib/lead-contact";
 import Link from "next/link";
 import type { SiteConfig } from "../lib/site-config";
 import { pricingItems, services } from "../lib/content";
@@ -84,7 +86,7 @@ function utmLabel(lead: LeadRecord) {
 }
 
 function formSourceLabel(source: string) {
-  return source === "booking" ? "Запись на консультацию" : "Форма сайта";
+  return source === "question" ? "Вопрос для разбора" : source === "booking" ? "Запись на консультацию" : "Форма сайта";
 }
 
 function mondayFor(date = new Date()) {
@@ -110,6 +112,7 @@ function channelLabel(channel: string) {
 
 export function AdminPanel() {
   const [config, setConfig] = useState<SiteConfig | null>(null);
+  const editor = useRef<EditorHandle>(null);
   const [authorized, setAuthorized] = useState<boolean | null>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [message, setMessage] = useState("");
@@ -117,6 +120,7 @@ export function AdminPanel() {
   const [slotTime, setSlotTime] = useState("");
   const [leads, setLeads] = useState<LeadRecord[]>([]);
   const [leadQuery, setLeadQuery] = useState("");
+  const [leadKind, setLeadKind] = useState("");
   const [leadStatus, setLeadStatus] = useState("");
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [economicsWeek, setEconomicsWeek] = useState(mondayFor);
@@ -145,6 +149,7 @@ export function AdminPanel() {
 
   async function loadLeads(query = leadQuery, selectedStatus = leadStatus) {
     const params = new URLSearchParams();
+    if (leadKind) params.set("kind", leadKind);
     if (query) params.set("q", query);
     if (selectedStatus) params.set("status", selectedStatus);
     const response = await fetch("/api/admin/leads?" + params, { cache: "no-store" });
@@ -351,6 +356,7 @@ export function AdminPanel() {
         <a href="#admin-economics">Экономика</a>
         <a href="#admin-slots">Свободное время</a>
         <a href="#admin-leads">Журнал заявок</a>
+        <a href="#admin-answers">Вопросы и ответы</a>
         <a href="#admin-contacts">Контакты</a>
         <a href="#admin-pricing">Стаж и цены</a>
       </nav>
@@ -403,11 +409,18 @@ export function AdminPanel() {
 
       <section className="admin-card admin-leads" id="admin-leads">
         <div className="admin-card-heading">
-          <div><h2>Журнал заявок</h2><p>Персональные данные доступны только в этом защищённом разделе.</p></div>
+          <div><h2>Журнал заявок и вопросов</h2><p>Персональные данные доступны только в этом защищённом разделе.</p></div>
           <button className="button button--outline" type="button" onClick={() => void loadLeads()}>Обновить</button>
         </div>
         <div className="admin-lead-filters">
           <label><span>Поиск</span><input value={leadQuery} onChange={(event) => setLeadQuery(event.target.value)} placeholder="Номер, имя, контакт или услуга" /></label>
+          <label><span>Тип обращения</span>
+            <select value={leadKind} onChange={event => setLeadKind(event.target.value)}>
+              <option value="">Все обращения</option>
+              <option value="lead">Заявки и записи</option>
+              <option value="question">Вопросы и ситуации</option>
+            </select>
+          </label>
           <label><span>Статус</span><select value={leadStatus} onChange={(event) => setLeadStatus(event.target.value)}><option value="">Все</option><option value="new">Новые</option><option value="in_progress">В работе</option><option value="done">Завершённые</option><option value="declined">Отклонённые</option></select></label>
           <button className="button button--primary" type="button" onClick={() => void loadLeads()}>Найти</button>
         </div>
@@ -421,9 +434,11 @@ export function AdminPanel() {
         </div> : null}
         {leads.length ? <div className="admin-lead-list">
           {leads.map((lead) => <article className="admin-lead" key={lead.id}>
-            <header><label className="admin-lead-title"><input className="admin-lead-checkbox" type="checkbox" checked={selectedLeadIds.includes(lead.id)} onChange={(event) => setSelectedLeadIds((ids) => event.target.checked ? [...ids, lead.id] : ids.filter((id) => id !== lead.id))} aria-label={`Выбрать заявку №${lead.public_number}`} /><span><b>Заявка №{lead.public_number}</b><small>{new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(lead.created_at))}</small></span></label><strong>{lead.service}</strong></header>
+            <header><label className="admin-lead-title"><input className="admin-lead-checkbox" type="checkbox" checked={selectedLeadIds.includes(lead.id)} onChange={(event) => setSelectedLeadIds((ids) => event.target.checked ? [...ids, lead.id] : ids.filter((id) => id !== lead.id))} aria-label={`Выбрать обращение №${lead.public_number}`} /><span><b>{lead.source === "question" ? "Вопрос" : "Заявка"} №{lead.public_number}</b><small>{new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(lead.created_at))}</small></span></label><strong>{lead.service}</strong></header>
             {lead.deliveries?.length ? <div className="admin-deliveries" aria-label="Статусы уведомлений">{lead.deliveries.map((delivery) => <span className={`admin-delivery admin-delivery--${delivery.status}`} key={delivery.channel}>{deliveryNames[delivery.channel]}: {deliveryStatuses[delivery.status]}{delivery.status === "failed" ? `, попыток: ${delivery.attempts}` : ""}</span>)}</div> : null}
             {lead.status !== "anonymized" ? <><div className="admin-lead-details"><p><span>Имя</span>{lead.name}</p><p><span>Контакт</span>{lead.contact}</p><p className="admin-wide"><span>Сообщение</span>{lead.message}</p></div>
+            {lead.source === "question" && lead.message.startsWith(permissionMarker) &&
+              <button type="button" className="button button--primary" onClick={() => editor.current?.prepare({ id: lead.id, number: lead.public_number })}>Подготовить разбор</button>}
             <div className="admin-lead-details admin-lead-attribution" aria-label="Источник обращения">
               <p><span>Тип формы</span>{formSourceLabel(lead.source)}</p><p><span>Точка входа</span>{lead.landing_page || "Не определена"}</p>
               <p><span>Referrer</span>{lead.referrer || "Не определён"}</p><p><span>UTM-метки</span>{utmLabel(lead)}</p>
@@ -438,6 +453,8 @@ export function AdminPanel() {
           </article>)}
         </div> : <p className="admin-empty">Заявок по выбранным условиям нет.</p>}
       </section>
+
+      <AnswerEditor ref={editor} />
 
       <form id="admin-config" className="admin-form" onSubmit={save}>
         <section className="admin-card" id="admin-contacts">

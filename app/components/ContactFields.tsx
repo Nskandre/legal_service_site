@@ -47,11 +47,14 @@ export function ContactFields() {
   );
 }
 
-export function Consent() {
+export function Consent({ question = false }: { question?: boolean }) {
   return (
-    <label className="consent">
-      <input type="checkbox" name="consent" value="yes" required />
-      <span>Даю <a href="/soglasie" target="_blank" rel="noopener">согласие на обработку персональных данных</a> для ответа на обращение.&nbsp;*</span>
-    </label>
+    <>
+      <a className="privacy-link" href="/politika" target="_blank" rel="noopener">Политика конфиденциальности</a>
+      <label className="consent">
+        <input type="checkbox" name="consent" value="yes" required />
+        <span>Даю <a href="/soglasie" target="_blank" rel="noopener">согласие на обработку персональных данных</a> {question ? "для отбора вопроса и подготовки ответа" : "для ответа на обращение"}.&nbsp;*</span>
+      </label>
+    </>
   );
 }
