@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import Script from "next/script";
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 declare global {
   interface Window {
@@ -34,6 +35,30 @@ export function Metrika({ counterId }: { counterId?: string }) {
   const id = resolveCounterId(counterId);
   const pathname = usePathname();
   const isAdministration = pathname === "/upravlenie" || pathname.startsWith("/upravlenie/");
+  const [choice, setChoice] = useState<string | null>(null);
+  const [settings, setSettings] = useState(false);
+  useEffect(() => {
+    const open = () => setSettings(true);
+    function restore() {
+      let value;
+      try { value = localStorage.getItem("legservice:analytics:v1"); } catch { /* session only */ }
+      setChoice(value === "yes" || value === "no" ? value : "ask");
+    }
+    restore();
+    window.addEventListener("cookie-settings", open);
+    return () => window.removeEventListener("cookie-settings", open);
+  }, []);
+
+  function choose(value: "yes" | "no") {
+    try { localStorage.setItem("legservice:analytics:v1", value); } catch { /* session only */ }
+    setSettings(false);
+    setChoice(value);
+    if (choice === "yes" && value === "no") {
+      window.ym?.(id, "destruct");
+      window.location.reload();
+    }
+  }
+
   const initScript =
     "(function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};" +
     "m[i].l=1*new Date();for(var j=0;j<document.scripts.length;j++){if(document.scripts[j].src===r){return;}}" +
@@ -43,7 +68,7 @@ export function Metrika({ counterId }: { counterId?: string }) {
     ",'init',{clickmap:true,trackLinks:true,accurateTrackBounce:true,webvisor:false});";
 
   useEffect(() => {
-    if (isAdministration) return;
+    if (isAdministration || choice !== "yes") return;
     const trackContact = (event: MouseEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
@@ -54,17 +79,22 @@ export function Metrika({ counterId }: { counterId?: string }) {
     };
     document.addEventListener("click", trackContact);
     return () => document.removeEventListener("click", trackContact);
-  }, [id, isAdministration]);
+  }, [id, isAdministration, choice]);
 
   if (isAdministration) return null;
 
   return (
     <>
-      <Script id="yandex-metrika" strategy="afterInteractive">{initScript}</Script>
-      <noscript>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={"https://mc.yandex.ru/watch/" + id} style={{ position: "absolute", left: "-9999px" }} alt="" />
-      </noscript>
+      {choice === "yes" && <Script id="yandex-metrika" strategy="afterInteractive">{initScript}</Script>}
+      {(choice === "ask" || settings) && (
+        <aside className="cookie-notice" aria-label="Использование cookie">
+          <p>Нажимая «Продолжить», вы разрешаете использовать cookie Яндекс Метрики для анализа посещений сайта. <Link href="/politika#cookies">Подробнее в политике конфиденциальности</Link></p>
+          <div>
+            <button type="button" className="button button--primary" onClick={() => choose("yes")}>Продолжить</button>
+            <button type="button" className="button button--outline" onClick={() => choose("no")}>Без аналитики</button>
+          </div>
+        </aside>
+      )}
     </>
   );
 }

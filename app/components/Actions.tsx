@@ -1,7 +1,7 @@
 "use client";
 
 export function OpenLeadButton({
-  label = "Разобрать мою ситуацию",
+  label = "Оставить заявку",
   className = "",
   service = "Первичная консультация",
   submitLabel,

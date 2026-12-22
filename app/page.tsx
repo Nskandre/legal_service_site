@@ -170,7 +170,7 @@ export default async function Home() {
 
       <section className="section consultation">
         <div>
-          <p className="eyebrow">Первичный разбор</p>
+          <p className="eyebrow">Заявка на юридические услуги</p>
           <h2>Начнем с вашей ситуации</h2>
           <p>
             Опишите вопрос в нескольких предложениях. Я сообщу, какие документы

@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import Link from "next/link";
+import { checkPhone, ContactFields, Consent } from "./ContactFields";
 import { contacts } from "../lib/content";
 import { getLeadAttribution } from "../lib/lead-attribution";
 import type { SiteConfig } from "../lib/site-config";
@@ -14,14 +14,21 @@ type LeadFormProps = {
   contactDetails?: SiteConfig["contacts"];
 };
 
-export function LeadForm({ service = "Первичная консультация", compact, submitLabel = "Получить разбор ситуации", contactDetails = contacts }: LeadFormProps) {
+export function LeadForm({ service = "Первичная консультация", compact, submitLabel = "Отправить заявку", contactDetails = contacts }: LeadFormProps) {
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+
+  const [suggest, setSuggest] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (status === "sending" || !checkPhone(event.currentTarget)) return;
     const formElement = event.currentTarget;
-    setStatus("sending");
     const form = new FormData(formElement);
+    if (!suggest && !String(form.get("alternative")).trim()) {
+      setSuggest(true);
+      return;
+    }
+    setStatus("sending");
     const payload = { ...Object.fromEntries(form.entries()), ...getLeadAttribution() };
     try {
       const response = await fetch("/api/lead", {
@@ -48,27 +55,13 @@ export function LeadForm({ service = "Первичная консультаци�
   }
 
   return (
-    <form className={`lead-form ${compact ? "lead-form--compact" : ""}`} onSubmit={submit}>
+    <form className={`lead-form ${compact ? "lead-form--compact" : ""}`} onSubmit={submit} onInput={(event) => { if ((event.target as HTMLInputElement).name === "alternative") setSuggest(false); }}>
       <input type="hidden" name="service" value={service} />
       <label className="honeypot" aria-hidden="true">
         Не заполняйте это поле
         <input name="website" tabIndex={-1} autoComplete="off" />
       </label>
-      <div className="field-grid">
-        <label>
-          <span>Ваше имя</span>
-          <input name="name" autoComplete="name" required placeholder="Как к вам обращаться" />
-        </label>
-        <label>
-          <span>Телефон, email или мессенджер</span>
-          <input
-            name="contact"
-            autoComplete="tel"
-            required
-            placeholder="Телефон, email, Telegram или MAX"
-          />
-        </label>
-      </div>
+      <ContactFields />
       {!compact && (
         <label>
           <span>Коротко о ситуации</span>
@@ -80,13 +73,8 @@ export function LeadForm({ service = "Первичная консультаци�
           />
         </label>
       )}
-      <label className="consent">
-        <input type="checkbox" name="consent" value="yes" required />
-        <span>
-          Согласен(на) на обработку персональных данных согласно{" "}
-          <Link href="/politika">политике конфиденциальности</Link>
-        </span>
-      </label>
+      <Consent />
+      {suggest && <p role="status" className="contact-tip">Рекомендуем добавить email или мессенджер на случай, если не получится дозвониться. Можно выбрать SMS или нажать «{submitLabel}» ещё раз без дополнительного контакта.</p>}
       <button className="button button--primary" type="submit" disabled={status === "sending"}>
         {status === "sending" ? "Отправляем…" : submitLabel}
       </button>

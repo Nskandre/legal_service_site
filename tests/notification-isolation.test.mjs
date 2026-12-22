@@ -113,6 +113,7 @@ test('a real local POST schedules delivery only for its newly saved lead', async
   const callbacks = [], queued = [], flushed = [];
   const id = '00000000-0000-4000-8000-000000000002';
   const route = await loadModule('api/lead/route.ts', {
+    '../../lib/lead-contact': await loadModule('lib/lead-contact.ts', {}),
     'next/server': { after: callback => callbacks.push(callback) },
     '../../lib/admin-auth': { requestClientKey: async () => 'synthetic-client' },
     '../../lib/notification-channels': { configuredDeliveryChannels: () => ['webhook'] },
@@ -129,10 +130,76 @@ test('a real local POST schedules delivery only for its newly saved lead', async
   }, { Request, Response });
   const response = await route.POST(new Request('https://example.invalid/api/lead', {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: 'Synthetic test', contact: 'test@example.invalid', consent: 'yes' }),
+    body: JSON.stringify({ name: 'Synthetic test', contact: '+7 (999) 000-00-00', alternative: 'test@example.invalid', consent: 'yes' }),
   }));
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { ok: true, number: 1 });
   assert.deepEqual(queued, [id]); assert.equal(callbacks.length, 1);
   await callbacks[0](); assert.deepEqual(flushed, [id]);
+});
+
+test('both forms reject malformed contacts before storage and preserve valid preferences', async () => {
+  const saved = [];
+  const save = async input => {
+    saved.push(input);
+    return { id: 'synthetic', public_number: 1 };
+  };
+  const route = await loadModule('api/lead/route.ts', {
+    '../../lib/lead-contact': await loadModule('lib/lead-contact.ts', {}),
+    'next/server': { after() {} },
+    '../../lib/admin-auth': { requestClientKey: async () => 'synthetic-client' },
+    '../../lib/notification-channels': {},
+    '@runtime/database': {
+      databaseConfigured: () => true, consumeDatabaseRateLimit: async () => true,
+      createLead: save, createBookingLead: save,
+    },
+    '../../lib/lead-notifications': { enqueueLeadNotifications: async () => {} },
+  }, { Request, Response });
+  for (const service of ['Заявка', 'Запись на консультацию']) {
+    const send = async fields => route.POST(new Request('https://example.invalid/api/lead', {
+      method: 'POST', body: JSON.stringify({
+        name: 'Тест', contact: '8 (999) 000-00-00', consent: 'yes', service,
+        bookingDate: '2027-01-15', bookingTime: '11:00', bookingMethod: 'Онлайн',
+        utmSource: 'example.invalid', ...fields,
+      }),
+    }));
+    const before = saved.length;
+    for (const contact of [null, '', 'Телефон4', 'test@example.invalid', 89990000000,
+      '+7999000000', '+799900000000', '+7(9990000000', '+79990000000x', '++79990000000']) {
+      assert.equal((await send({ contact })).status, 422);
+    }
+    for (const fields of [{ name: ' ' }, { name: [] }, { consent: 'no' }, { preference: 'other' },
+      { preference: 'unknown' }, { alternative: 'x\ny' }]) {
+      assert.equal((await send(fields)).status, 422);
+    }
+    assert.equal(saved.length, before);
+    assert.equal((await send({ preference: 'sms' })).status, 200);
+    assert.match(saved.at(-1).contact, /^\+79990000000 · Предпочтительно: SMS$/);
+    for (const [preference, label] of [[undefined, 'Не важно'], ['any', 'Не важно'], ['call', 'По телефону'], ['email', 'Email'], ['messenger', 'Мессенджеры']]) {
+      assert.equal((await send({ preference })).status, 200);
+      assert.equal(saved.at(-1).contact, '+79990000000 · Предпочтительно: ' + label);
+    }
+    assert.equal((await send({ contact: '+7 999 000 00 00', preference: 'email',
+      alternative: 'test@example.invalid', message: 'Тест', publication: 'yes' })).status, 200);
+    assert.match(saved.at(-1).contact, /test@example.invalid · Предпочтительно: Email/);
+    assert.doesNotMatch(saved.at(-1).message, /публикаци/i);
+    assert.equal(saved.at(-1).utm_source, 'example.invalid');
+    if (service === 'Запись на консультацию') {
+      assert.match(saved.at(-1).message, /Вопрос к консультации: Тест$/);
+      const count = saved.length;
+      for (const message of [[], 42, "a".repeat(2001), "x\0y"]) {
+        assert.equal((await send({ message })).status, 422);
+      }
+      for (const bookingProposal of ['', ' ', null, undefined, 'x'.repeat(121), 'a\nb']) {
+        assert.equal((await send({ bookingMethod: 'custom', bookingProposal })).status, 422);
+      }
+      assert.equal(saved.length, count);
+      assert.equal((await send({ bookingMethod: 'custom', bookingProposal: '  Видеозвонок в MAX  ', message: '  Обсудить договор  ' })).status, 200);
+      assert.match(saved.at(-1).message, /Предложение клиента — Видеозвонок в MAX\nВопрос к консультации: Обсудить договор$/);
+      assert.equal((await send({ bookingMethod: 'Онлайн', bookingProposal: 'Не передавать' })).status, 200);
+      assert.doesNotMatch(saved.at(-1).message, /Не передавать|Вопрос к консультации/);
+    } else {
+      assert.equal(saved.at(-1).message, 'Тест');
+    }
+  }
 });

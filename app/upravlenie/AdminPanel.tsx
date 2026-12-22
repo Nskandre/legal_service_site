@@ -349,10 +349,10 @@ export function AdminPanel() {
 
       <nav className="admin-section-nav" aria-label="Разделы управления">
         <a href="#admin-economics">Экономика</a>
+        <a href="#admin-slots">Свободное время</a>
         <a href="#admin-leads">Журнал заявок</a>
         <a href="#admin-contacts">Контакты</a>
         <a href="#admin-pricing">Стаж и цены</a>
-        <a href="#admin-slots">Свободное время</a>
       </nav>
 
       <section className="admin-card admin-economics" id="admin-economics">
@@ -382,6 +382,23 @@ export function AdminPanel() {
           <button className="button button--outline">Сохранить расходы</button>
         </form>
         <p className="admin-help">Повторное сохранение того же канала и недели заменяет сумму. Канал должен совпадать с utm_source; без UTM используются direct или referral.</p>
+      </section>
+
+      <section className="admin-card" id="admin-slots">
+        <h2>Свободное время</h2>
+        <p>Добавьте дату и время. Только эти слоты будут доступны в форме записи.</p>
+        <div className="admin-slot-add">
+          <label><span>Дата</span><input type="date" value={slotDate} onChange={(event) => setSlotDate(event.target.value)} /></label>
+          <label><span>Время</span><input type="time" step={600} value={slotTime} onChange={(event) => setSlotTime(event.target.value)} /></label>
+          <button className="button button--outline" type="button" onClick={addSlot}>Добавить</button>
+        </div>
+        {config.bookingSlots.length ? (
+          <div className="admin-slots">
+            {config.bookingSlots.map((slot) => <div key={`${slot.date}-${slot.time}`}><span>{new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" }).format(new Date(`${slot.date}T12:00:00`))} · {slot.time}</span><button type="button" onClick={() => setConfig({ ...config, bookingSlots: config.bookingSlots.filter((item) => item !== slot) })}>Удалить</button></div>)}
+          </div>
+        ) : <p className="admin-empty">Свободных слотов пока нет.</p>}
+        <button type="submit" form="admin-config" className="button button--primary" disabled={status === "saving"}>Сохранить изменения</button>
+        {message && <p role="status">{message}</p>}
       </section>
 
       <section className="admin-card admin-leads" id="admin-leads">
@@ -422,7 +439,7 @@ export function AdminPanel() {
         </div> : <p className="admin-empty">Заявок по выбранным условиям нет.</p>}
       </section>
 
-      <form className="admin-form" onSubmit={save}>
+      <form id="admin-config" className="admin-form" onSubmit={save}>
         <section className="admin-card" id="admin-contacts">
           <h2>Контакты</h2>
           <div className="admin-grid">
@@ -447,21 +464,6 @@ export function AdminPanel() {
           <div className="admin-price-list">
             {pricingItems.map((item) => <label key={item.id}><span>{item.title}</span><input value={config.pricingPrices[item.id]} onChange={(event) => setConfig({ ...config, pricingPrices: { ...config.pricingPrices, [item.id]: event.target.value } })} /></label>)}
           </div>
-        </section>
-
-        <section className="admin-card" id="admin-slots">
-          <h2>Свободное время</h2>
-          <p>Добавьте дату и время. Только эти слоты будут доступны в форме записи.</p>
-          <div className="admin-slot-add">
-            <label><span>Дата</span><input type="date" value={slotDate} onChange={(event) => setSlotDate(event.target.value)} /></label>
-            <label><span>Время</span><input type="time" step={600} value={slotTime} onChange={(event) => setSlotTime(event.target.value)} /></label>
-            <button className="button button--outline" type="button" onClick={addSlot}>Добавить</button>
-          </div>
-          {config.bookingSlots.length ? (
-            <div className="admin-slots">
-              {config.bookingSlots.map((slot) => <div key={`${slot.date}-${slot.time}`}><span>{new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" }).format(new Date(`${slot.date}T12:00:00`))} · {slot.time}</span><button type="button" onClick={() => setConfig({ ...config, bookingSlots: config.bookingSlots.filter((item) => item !== slot) })}>Удалить</button></div>)}
-            </div>
-          ) : <p className="admin-empty">Свободных слотов пока нет.</p>}
         </section>
 
         <div className="admin-savebar">

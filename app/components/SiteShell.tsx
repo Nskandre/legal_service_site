@@ -13,8 +13,10 @@ export function SiteShell({ children, config }: { children: React.ReactNode; con
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogService, setDialogService] = useState("Первичная консультация");
-  const [dialogSubmitLabel, setDialogSubmitLabel] = useState("Получить разбор ситуации");
+  const [dialogSubmitLabel, setDialogSubmitLabel] = useState("Отправить заявку");
   const [bookingOpen, setBookingOpen] = useState(false);
+  const [reserved, setReserved] = useState<string[]>([]);
+  const [confirmation, setConfirmation] = useState("");
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [headerContact, setHeaderContact] = useState<"phone" | "email" | null>(null);
   const [showScrollCue, setShowScrollCue] = useState(false);
@@ -27,7 +29,7 @@ export function SiteShell({ children, config }: { children: React.ReactNode; con
     const open = (event: Event) => {
       const detail = (event as CustomEvent<{ service?: string; submitLabel?: string }>).detail;
       setDialogService(detail?.service || "Первичная консультация");
-      setDialogSubmitLabel(detail?.submitLabel || "Получить разбор ситуации");
+      setDialogSubmitLabel(detail?.submitLabel || "Отправить заявку");
       setDialogOpen(true);
     };
     const openBooking = () => setBookingOpen(true);
@@ -42,14 +44,31 @@ export function SiteShell({ children, config }: { children: React.ReactNode; con
   useEffect(() => {
     if (!dialogOpen && !bookingOpen) return;
 
+    const opener = document.activeElement;
+    const dialog = document.querySelector<HTMLElement>(".lead-dialog");
+    dialog?.querySelector<HTMLElement>(".dialog-close")?.focus();
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Tab" && dialog) {
+        const items = dialog.querySelectorAll<HTMLElement>("button:enabled, input:enabled:not([type=hidden]):not([tabindex='-1']), textarea, select, a[href]");
+        const last = items[items.length - 1];
+        if (document.activeElement === (event.shiftKey ? items[0] : last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : items[0])?.focus();
+        }
+      }
       if (event.key !== "Escape") return;
       setDialogOpen(false);
       setBookingOpen(false);
     };
 
     window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("keydown", closeOnEscape);
+      document.body.style.overflow = previous;
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+    };
   }, [dialogOpen, bookingOpen]);
 
   useEffect(() => {
@@ -103,11 +122,11 @@ export function SiteShell({ children, config }: { children: React.ReactNode; con
             className="button button--small button--primary"
             onClick={() => {
               setDialogService("Первичная консультация");
-              setDialogSubmitLabel("Получить разбор ситуации");
+              setDialogSubmitLabel("Отправить заявку");
               setDialogOpen(true);
             }}
           >
-            Разобрать мою ситуацию
+            Оставить заявку
           </button>
         </nav>
         <div className="header-contacts" aria-label="Контакты">
@@ -151,6 +170,7 @@ export function SiteShell({ children, config }: { children: React.ReactNode; con
           <span>© {new Date().getFullYear()} Евгения Бычихина</span>
           <div>
             <Link href="/politika">Конфиденциальность</Link>
+            <button type="button" className="cookie-settings" onClick={() => window.dispatchEvent(new Event("cookie-settings"))}>Настройки cookie</button>
             <Link href="/soglasie">Согласие на обработку данных</Link>
           </div>
           <span>
@@ -192,6 +212,11 @@ export function SiteShell({ children, config }: { children: React.ReactNode; con
         <i aria-hidden="true" />
       </button>
 
+      {confirmation && !dialogOpen && !bookingOpen && (
+        <div className="booking-notice" role="status">{confirmation}
+          <button type="button" aria-label="Закрыть уведомление" onClick={() => setConfirmation("")}>×</button>
+        </div>
+      )}
       {dialogOpen && (
         <div className="dialog-backdrop" role="presentation" onMouseDown={() => setDialogOpen(false)}>
           <section
@@ -202,7 +227,7 @@ export function SiteShell({ children, config }: { children: React.ReactNode; con
             onMouseDown={(event) => event.stopPropagation()}
           >
             <button className="dialog-close" onClick={() => setDialogOpen(false)} aria-label="Закрыть">×</button>
-            <p className="eyebrow">Первичный разбор</p>
+            <p className="eyebrow">Заявка на юридические услуги</p>
             <h2 id="lead-title">Расскажите, что произошло</h2>
             <p>Я уточню задачу, назову возможный формат работы и стоимость следующего шага.</p>
             <LeadForm service={dialogService} submitLabel={dialogSubmitLabel} contactDetails={contacts} />
@@ -215,7 +240,14 @@ export function SiteShell({ children, config }: { children: React.ReactNode; con
             <button className="dialog-close" onClick={() => setBookingOpen(false)} aria-label="Закрыть">×</button>
             <p className="eyebrow">Запись на консультацию</p>
             <h2 id="booking-title">Выберите удобное время</h2>
-            <BookingForm config={config} />
+            <BookingForm
+              config={{ ...config, bookingSlots: config.bookingSlots.filter(slot => !reserved.includes(slot.date + slot.time)) }}
+              onBooked={(date, time) => {
+                setReserved(current => [...current, date + time]);
+                setBookingOpen(false);
+                setConfirmation("Запись отправлена на " + date.split("-").reverse().join(".") + " в " + time + ". Я подтвержу выбранное время.");
+              }}
+            />
           </section>
         </div>
       )}

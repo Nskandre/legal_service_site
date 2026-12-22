@@ -1,3 +1,4 @@
+import { formatContact, phoneHint } from "../../lib/lead-contact";
 import { after } from "next/server";
 import { requestClientKey } from "../../lib/admin-auth";
 import { configuredDeliveryChannels } from "../../lib/notification-channels";
@@ -18,6 +19,8 @@ import {
 type Lead = {
   name?: string;
   contact?: string;
+  preference?: string;
+  alternative?: string;
   message?: string;
   service?: string;
   consent?: string;
@@ -32,6 +35,7 @@ type Lead = {
   bookingDate?: string;
   bookingTime?: string;
   bookingMethod?: string;
+  bookingProposal?: string;
 };
 
 function clean(value: unknown, max = 2000) {
@@ -125,16 +129,25 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ ok: false, error: "Некорректный запрос" }, { status: 400 });
   }
+  if (!body || typeof body !== "object") return Response.json({ ok: false, error: "Некорректный запрос" }, { status: 400 });
   if (body.website) return Response.json({ ok: true });
-  const name = clean(body.name, 120);
-  const contact = clean(body.contact, 180);
+  const name = typeof body.name === "string" ? clean(body.name, 120) : "";
+  const contact = formatContact(body.contact, body.alternative, body.preference);
+  if (!contact) return Response.json({ ok: false, error: phoneHint + ". Проверьте выбранный способ связи." }, { status: 422 });
   const service = clean(body.service || "Первичная консультация", 180);
   const source = service === "Запись на консультацию" ? "booking" : "website";
   const bookingSlot = {
     date: clean(body.bookingDate, 10),
     time: clean(body.bookingTime, 5),
   };
-  const bookingMethod = clean(body.bookingMethod, 180);
+  let bookingMethod = typeof body.bookingMethod === "string" ? clean(body.bookingMethod, 180) : "";
+  if (source === "booking" && bookingMethod === "custom") {
+    const proposal = body.bookingProposal;
+    if (typeof proposal !== "string" || !proposal.trim() || proposal.length > 120 || /[\x00-\x1f\x7f]/.test(proposal)) {
+      return Response.json({ ok: false, error: "Опишите свой формат встречи, до 120 символов." }, { status: 422 });
+    }
+    bookingMethod = "Предложение клиента — " + proposal.trim();
+  }
   if (source === "booking" && (
     !/^\d{4}-\d{2}-\d{2}$/.test(bookingSlot.date) ||
     !/^\d{2}:\d{2}$/.test(bookingSlot.time) ||
@@ -142,8 +155,14 @@ export async function POST(request: Request) {
   )) {
     return Response.json({ ok: false, error: "Выберите доступные дату, время и формат встречи" }, { status: 422 });
   }
+  if (source === "booking" && body.message !== undefined &&
+      (typeof body.message !== "string" || body.message.length > 2000 || body.message.includes("\0"))) {
+    return Response.json({ ok: false, error: "Опишите вопрос текстом до 2000 символов." }, { status: 422 });
+  }
+  const question = source === "booking" ? clean(body.message) : "";
   const message = source === "booking"
-    ? `Дата: ${bookingSlot.date}; время: ${bookingSlot.time}; формат: ${bookingMethod}`
+    ? `Дата: ${bookingSlot.date}; время: ${bookingSlot.time}; формат: ${bookingMethod}` +
+      (question ? `\nВопрос к консультации: ${question}` : "")
     : clean(body.message || "Не указано");
   const attribution = {
     landing_page: cleanLandingPage(body.landingPage),

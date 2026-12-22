@@ -204,6 +204,10 @@ export const services: Service[] = [
   },
 ];
 
+export function meetingAddress(location: string) {
+  return location === contacts.location ? location + ", ул. Дмитрия Ульянова, д. 30" : location;
+}
+
 export const contacts = {
   phoneDisplay: "+7 (495) 148-78-28",
   phone: "+74951487828",
